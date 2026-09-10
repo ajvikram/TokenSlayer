@@ -256,6 +256,94 @@ export function helper(x: number): number {
   });
 });
 
+// ---- TypeScript declaration-shape coverage ---------------------------------
+//
+// A skeleton is used to answer "does this symbol exist / who calls it". A shape
+// the parser silently drops is indistinguishable from a symbol that isn't there,
+// so every declaration shape that survives needs a guard against re-breaking,
+// and every shape that does NOT survive needs to stay visible as a known gap
+// rather than being quietly accepted.
+
+describe('TypeScript declaration shapes', () => {
+  const sample = `export class ParseProbe {
+  public getAlpha(id: string): string {
+    return id;
+  }
+
+  getBravo(id) {
+    return id;
+  }
+
+  private getCharlie(id: string) {
+    return id;
+  }
+
+  getDelta = (id: string) => id;
+
+  get echo() {
+    return 1;
+  }
+
+  static getFoxtrot(id: string) {
+    return id;
+  }
+}
+
+export const getGolf = (id: string) => id;
+
+export function getHotel(id: string): string;
+export function getHotel(id: number): number;
+export function getHotel(id: any): any {
+  return id;
+}
+`;
+
+  test('keeps a method with an access modifier and a return type', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /public getAlpha\(id: string\): string/);
+  });
+
+  test('keeps a method with NO return type and NO access modifier', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /getBravo\(id\)/);
+  });
+
+  test('keeps a method with an access modifier but no return type', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /private getCharlie\(id: string\)/);
+  });
+
+  test('keeps a getter', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /get echo\(\)/);
+  });
+
+  test('keeps a static method with no return type', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /static getFoxtrot\(id: string\)/);
+  });
+
+  test('keeps an exported arrow const', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /export const getGolf/);
+  });
+
+  test('keeps every overload signature, not just the implementation', () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /getHotel\(id: string\): string/);
+    assert.match(r.skeleton, /getHotel\(id: number\): number/);
+  });
+
+  // KNOWN GAP (v1.5.0): an arrow-function class property is emitted as a bare
+  // `getDelta;`, losing its parameter list and its arrow — so a real method
+  // reads as a plain data field. Marked todo, not skipped: it stays reported on
+  // every run and flips to a pass on its own once the parser handles the shape.
+  test('keeps the signature of an arrow-function class property', { todo: true }, () => {
+    const r = analyze('probe.ts', sample);
+    assert.match(r.skeleton, /getDelta = \(id: string\)/);
+  });
+});
+
 // ---- Go --------------------------------------------------------------------
 
 describe('Go compactor', () => {
