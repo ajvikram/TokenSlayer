@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Scripts and agents work as before. Web apps that called the API from a browser
   must now call it from their own backend.
 - **The MCP dashboard on port 4734 rejects foreign `Host` headers** (DNS rebinding).
+- **Updated packages.** This closes all open Dependabot alerts, including one critical
+  and 16 high alerts in the packages of the MCP server. Packaging now uses `vsce` 4,
+  which needs Node 22 or newer.
 
 ## [1.5.0] — 2026-06-13
 
