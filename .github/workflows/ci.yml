@@ -52,7 +52,9 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm ci
+          npm ci --prefix mcp-server
 
       - name: Compile TypeScript
         run: npm run compile
@@ -64,6 +66,7 @@ jobs:
         run: |
           test -f out/extension.js || (echo "❌ tsc output not found" && exit 1)
           test -f dist/extension.js || (echo "❌ esbuild bundle not found" && exit 1)
+          test -f dist/mcp-server.cjs || (echo "❌ MCP server bundle not found" && exit 1)
           echo "✅ Build output verified (tsc + esbuild bundle)"
 
   # ─── Security ──────────────────────────────────────────────────────
@@ -124,10 +127,17 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm ci
+          npm ci --prefix mcp-server
 
       - name: Package extension
         run: npx @vscode/vsce package --no-dependencies --allow-missing-repository
+
+      - name: Check that the packaged MCP server starts
+        run: |
+          unzip -q *.vsix -d "$RUNNER_TEMP/vsix"
+          node scripts/check-vsix.js "$RUNNER_TEMP/vsix"
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4

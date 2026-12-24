@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import * as path from 'path';
+import { installMcpServer } from './mcpServerInstall';
 
 const INSTRUCTIONS_START = '<!-- TOKENSLAYER:START — managed block, do not edit between markers -->';
 const INSTRUCTIONS_END = '<!-- TOKENSLAYER:END -->';
@@ -63,7 +63,7 @@ export async function wireUpCopilot(context: vscode.ExtensionContext): Promise<v
   const instructionsUri = vscode.Uri.joinPath(root, '.github', 'copilot-instructions.md');
   const mcpUri = vscode.Uri.joinPath(root, '.vscode', 'mcp.json');
 
-  const mcpServerPath = path.join(context.extensionPath, 'mcp-server', 'build', 'index.js');
+  const mcpServerPath = await installMcpServer(context);
 
   const wroteInstructions = await writeInstructions(instructionsUri);
   const wroteMcp = await writeMcpConfig(mcpUri, mcpServerPath);

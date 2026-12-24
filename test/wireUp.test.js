@@ -13,6 +13,7 @@ const INSTRUCTIONS_START = '<!-- TOKENSLAYER:START — managed block, do not edi
 const INSTRUCTIONS_END = '<!-- TOKENSLAYER:END -->';
 
 let tmpRoot;
+let extRoot;
 let mockContext;
 
 beforeEach(() => {
@@ -20,12 +21,19 @@ beforeEach(() => {
   vscode.__setWorkspaceRoot(tmpRoot);
   vscode.__clearShownMessages();
   vscode.__setNextMessageResponse(undefined);
-  mockContext = { extensionPath: '/fake/ext/path' };
+  extRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tokenslayer-ext-'));
+  fs.mkdirSync(path.join(extRoot, 'dist'));
+  fs.writeFileSync(path.join(extRoot, 'dist', 'mcp-server.cjs'), '');
+  mockContext = {
+    extensionPath: extRoot,
+    globalStorageUri: vscode.Uri.file(path.join(extRoot, 'globalStorage')),
+  };
 });
 
 afterEach(() => {
   vscode.__setWorkspaceRoot(null);
   try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
+  fs.rmSync(extRoot, { recursive: true, force: true });
 });
 
 const instructionsPath = () => path.join(tmpRoot, '.github', 'copilot-instructions.md');
@@ -50,7 +58,7 @@ describe('wireUpCopilot — fresh workspace', () => {
     assert.ok(cfg.servers.tokenslayer);
     assert.equal(cfg.servers.tokenslayer.type, 'stdio');
     assert.equal(cfg.servers.tokenslayer.command, 'node');
-    assert.ok(cfg.servers.tokenslayer.args[0].endsWith('mcp-server/build/index.js'));
+    assert.ok(fs.existsSync(cfg.servers.tokenslayer.args[0]), 'server file exists');
   });
 
   test('creates parent directories as needed', async () => {
