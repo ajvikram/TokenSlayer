@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Wire Up AI Tool no longer replaces a config file that has invalid JSON.** It
   shows an error and leaves the file as it is.
 
+### Security
+
+- **The local REST API on port 4733 no longer answers web pages.** It sent
+  `Access-Control-Allow-Origin: *`, so any website open in a browser could read
+  skeletons of local files through `/analyze`. It now sends no CORS header and
+  rejects requests that come from a web page or that carry a foreign `Host` header.
+  Scripts and agents work as before. Web apps that called the API from a browser
+  must now call it from their own backend.
+- **The MCP dashboard on port 4734 rejects foreign `Host` headers** (DNS rebinding).
+
 ## [1.5.0] — 2026-06-13
 
 ### Context Rot Score — now a real "getting dumber over time" meter
