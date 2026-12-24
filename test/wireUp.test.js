@@ -158,15 +158,27 @@ describe('wireUpCopilot — preserving existing user content', () => {
     assert.deepEqual(merged.inputs, userMcp.inputs, 'inputs[] preserved');
   });
 
-  test('recovers from a malformed mcp.json by starting fresh (does not crash)', async () => {
-    fs.mkdirSync(path.join(tmpRoot, '.vscode'), { recursive: true });
-    fs.writeFileSync(mcpConfigPath(), '{ this is not valid JSON');
+  for (const [name, content] of [
+    ['comments', '{\n  // team servers\n  "servers": { "github": { "type": "http", "url": "https://example.com/mcp" } }\n}\n'],
+    ['a trailing comma', '{ "servers": { "github": { "command": "gh" }, } }'],
+    ['invalid JSON', '{ this is not valid JSON'],
+  ]) {
+    test(`leaves an mcp.json with ${name} unchanged and shows an error`, async () => {
+      fs.mkdirSync(path.join(tmpRoot, '.vscode'), { recursive: true });
+      fs.writeFileSync(mcpConfigPath(), content);
 
-    await assert.doesNotReject(wireUpCopilot(mockContext));
+      await wireUpCopilot(mockContext);
+      assert.equal(fs.readFileSync(mcpConfigPath(), 'utf-8'), content);
+      assert.ok(fs.existsSync(instructionsPath()), 'instructions are still written');
 
-    const merged = JSON.parse(fs.readFileSync(mcpConfigPath(), 'utf-8'));
-    assert.ok(merged.servers.tokenslayer, 'recovered with tokenslayer server registered');
-  });
+      // Second run: nothing to write, but it must not claim to be up to date.
+      vscode.__clearShownMessages();
+      await wireUpCopilot(mockContext);
+      const msgs = vscode.__getShownMessages();
+      assert.ok(msgs.some(m => m.type === 'error' && m.message.includes('mcp.json')));
+      assert.ok(!msgs.some(m => /up to date/.test(m.message)));
+    });
+  }
 });
 
 // ---- Edge cases ---------------------------------------------------------

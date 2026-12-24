@@ -87,7 +87,7 @@ async function ensureParent(uri: vscode.Uri): Promise<void> {
   }
 }
 
-async function readJsonFile(uri: vscode.Uri): Promise<Record<string, unknown>> {
+export async function readJsonFile(uri: vscode.Uri): Promise<Record<string, unknown>> {
   let bytes: Uint8Array;
   try {
     bytes = await vscode.workspace.fs.readFile(uri);

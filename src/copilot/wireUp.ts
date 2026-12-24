@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { installMcpServer } from './mcpServerInstall';
+import { readJsonFile } from './wireUpAll';
 
 const INSTRUCTIONS_START = '<!-- TOKENSLAYER:START — managed block, do not edit between markers -->';
 const INSTRUCTIONS_END = '<!-- TOKENSLAYER:END -->';
@@ -66,14 +67,26 @@ export async function wireUpCopilot(context: vscode.ExtensionContext): Promise<v
   const mcpServerPath = await installMcpServer(context);
 
   const wroteInstructions = await writeInstructions(instructionsUri);
-  const wroteMcp = await writeMcpConfig(mcpUri, mcpServerPath);
+  let wroteMcp = false;
+  let mcpFailed = false;
+  try {
+    wroteMcp = await writeMcpConfig(mcpUri, mcpServerPath);
+  } catch (error) {
+    mcpFailed = true;
+    vscode.window.showErrorMessage(
+      `TokenSlayer: left .vscode/mcp.json unchanged (${error instanceof Error ? error.message : error}). `
+      + `Comments and trailing commas are not supported. To add the server by hand, run node with "${mcpServerPath}".`
+    );
+  }
 
   const parts: string[] = [];
   if (wroteInstructions) { parts.push('.github/copilot-instructions.md'); }
   if (wroteMcp) { parts.push('.vscode/mcp.json'); }
 
   if (parts.length === 0) {
-    vscode.window.showInformationMessage('TokenSlayer: Copilot wiring already up to date.');
+    if (!mcpFailed) {
+      vscode.window.showInformationMessage('TokenSlayer: Copilot wiring already up to date.');
+    }
     return;
   }
 
@@ -123,16 +136,7 @@ async function writeInstructions(uri: vscode.Uri): Promise<boolean> {
 async function writeMcpConfig(uri: vscode.Uri, serverPath: string): Promise<boolean> {
   await ensureParent(uri);
 
-  let config: McpConfig = {};
-  try {
-    const bytes = await vscode.workspace.fs.readFile(uri);
-    const text = new TextDecoder().decode(bytes).trim();
-    if (text.length > 0) {
-      config = JSON.parse(text) as McpConfig;
-    }
-  } catch {
-    // File does not exist or is invalid JSON — start fresh.
-  }
+  const config = await readJsonFile(uri) as McpConfig;
 
   config.servers = config.servers || {};
   const desired: McpServerEntry = {
