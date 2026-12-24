@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { SecretsDetector } from './secretsDetector';
 
 export interface Patch {
   nodeId: string;
@@ -12,6 +13,14 @@ export interface PatchResult {
   originalContent: string;
   patchedContent: string;
   diff: string;
+  /** Set when the file was refused; the content and diff are then empty. */
+  error?: string;
+}
+
+/** The reason to keep a file away from the model, or undefined when it has no secrets. */
+export function secretsError(filePath: string, content: string): string | undefined {
+  const { hasSecrets, reasons } = SecretsDetector.scan(filePath, content);
+  return hasSecrets ? `Excluded: secrets detected (${reasons.join('; ')})` : undefined;
 }
 
 /**
@@ -146,6 +155,11 @@ export function applyPatches(patches: Patch[], dryRun: boolean = true): PatchRes
     try {
       content = fs.readFileSync(filePath, 'utf-8');
     } catch {
+      continue;
+    }
+    const error = secretsError(filePath, content);
+    if (error) {
+      results.push({ filePath, originalContent: '', patchedContent: '', diff: '', error });
       continue;
     }
     const lines = content.split('\n');

@@ -57,6 +57,7 @@ export class PatchTool implements vscode.LanguageModelTool<PatchToolInput> {
       }
 
       const output = results.map(r => {
+        if (r.error) { return `// ${r.filePath} — ${r.error}`; }
         const header = isDryRun
           ? `// DRY RUN — ${r.filePath} (no files modified)`
           : `// APPLIED — ${r.filePath}`;
@@ -64,7 +65,7 @@ export class PatchTool implements vscode.LanguageModelTool<PatchToolInput> {
       }).join('\n\n---\n\n');
 
       if (!isDryRun) {
-        for (const r of results) {
+        for (const r of results.filter(r => !r.error)) {
           const uri = vscode.Uri.file(r.filePath);
           const doc = await vscode.workspace.openTextDocument(uri);
           await vscode.window.showTextDocument(doc);

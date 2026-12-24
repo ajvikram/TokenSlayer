@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { analyzeFile } from '../build/parser.js';
+import { analyzeFile, expandNode, applyPatches } from '../build/parser.js';
 import { scanForSecrets } from '../build/secretsDetector.js';
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tokenslayer-secrets-'));
@@ -100,5 +100,65 @@ describe('assigned-value stripping', () => {
     assert.equal(r.error, undefined);
     assert.ok(r.skeleton.includes("export type Mode = 'fast' | 'slow';"));
     assert.ok(r.skeleton.includes('export const isReady;'));
+  });
+});
+
+describe('node tools refuse files that contain secrets', () => {
+  const secret = 'hunter22';
+
+  function writeWithNodeId(filename, content) {
+    const p = path.join(tmpRoot, filename);
+    fs.writeFileSync(p, content);
+    // An agent can build this ID itself, without a skeleton.
+    return { p, nodeId: Buffer.from(`${p}:1:1:body`).toString('base64url') };
+  }
+
+  test('expandNode returns an error and no source', () => {
+    const { nodeId } = writeWithNodeId('expand.ts', `const password = '${secret}';\n`);
+    const r = expandNode(nodeId);
+    assert.match(r.error, /secrets detected/i);
+    assert.ok(!JSON.stringify(r).includes(secret));
+  });
+
+  test('expandNode expands clean files for IDs with and without a kind', () => {
+    const { p, nodeId } = writeWithNodeId('expand-clean.ts', 'const a = 1;\nconst b = 2;\n');
+    const withoutKind = Buffer.from(`${p}:1:1`).toString('base64url');
+    assert.equal(expandNode(nodeId).content, 'const a = 1;');
+    assert.equal(expandNode(withoutKind).content, 'const a = 1;');
+  });
+
+  test('expandNode refuses an ID without a kind', () => {
+    const { p } = writeWithNodeId('expand-nokind.ts', `const password = '${secret}';\n`);
+    const r = expandNode(Buffer.from(`${p}:1:1`).toString('base64url'));
+    assert.match(r.error, /secrets detected/i);
+    assert.ok(!JSON.stringify(r).includes(secret));
+  });
+
+  test('expandNode refuses a sensitive filename', () => {
+    const { nodeId } = writeWithNodeId('.env', 'PLAIN=value\n');
+    assert.match(expandNode(nodeId).error, /secrets detected/i);
+  });
+
+  for (const dryRun of [true, false]) {
+    test(`applyPatches returns no diff and leaves the file alone (dryRun=${dryRun})`, () => {
+      const content = `const password = '${secret}';\nconst b = 1;\n`;
+      const { p, nodeId } = writeWithNodeId('patch.ts', content);
+      const results = applyPatches([{ nodeId, action: 'delete' }], dryRun);
+      assert.equal(results.length, 1);
+      assert.match(results[0].error, /secrets detected/i);
+      assert.ok(!JSON.stringify(results).includes(secret));
+      assert.equal(fs.readFileSync(p, 'utf-8'), content);
+    });
+  }
+
+  test('a clean file in the same batch is still patched', () => {
+    const bad = writeWithNodeId('batch-bad.ts', `const password = '${secret}';\n`);
+    const good = writeWithNodeId('batch-good.ts', 'const a = 1;\nconst b = 2;\n');
+    const results = applyPatches([
+      { nodeId: bad.nodeId, action: 'delete' },
+      { nodeId: good.nodeId, action: 'delete' },
+    ], false);
+    assert.equal(results.find(r => r.filePath === good.p).error, undefined);
+    assert.equal(fs.readFileSync(good.p, 'utf-8'), 'const b = 2;\n');
   });
 });

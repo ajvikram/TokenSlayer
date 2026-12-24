@@ -46,8 +46,10 @@ You can expect:
 - **Secrets detection (standalone MCP server)**: the server uses the same patterns
   ([`scanForSecrets`](mcp-server/src/secretsDetector.ts)). `analyze_files`,
   `analyze_workspace` and `analyze_dependency_chain` return an `Excluded: secrets
-  detected` error in place of a skeleton. `expand_node` and `apply_patch` do not
-  scan (see the gaps below).
+  detected` error in place of a skeleton.
+- **Node tools**: `expand_node` and `apply_patch`, in the extension and in the MCP
+  server, run the same scan. They refuse an excluded file, also when an agent builds
+  the node ID itself.
 - **5,000-character scan bound**: the secrets detector only scans the first
   5 KB of each file for performance. Files larger than that may have secrets
   in the tail that aren't flagged.
@@ -62,7 +64,6 @@ You can expect:
 
 | Gap | Severity | Status |
 |---|---|---|
-| `expand_node` and `apply_patch` do not scan for secrets, in the extension and in the MCP server. They return source lines for the file and line range in the node ID. An agent that builds a node ID itself can read an excluded file. | Medium | Open |
 | Stats persistence (`~/.tokenslayer/stats.jsonl`) logs every analyzed file path in cleartext. Awkward for NDA'd repos. | Low | Planned: opt-out flag + hash-paths mode |
 | The local HTTP servers (4733 and 4734) have no authentication. Any program that runs on your machine can query them. | Low | Open |
 

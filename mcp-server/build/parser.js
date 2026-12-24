@@ -711,15 +711,18 @@ export function tagPrunedNodes(skeleton, filePath, originalContent) {
 }
 /**
  * Expand a node ID back to the full source code.
+ * Sets `error` and leaves `content` empty when the file contains secrets.
  */
 export function expandNode(nodeId) {
+    const decoded = decodeNodeId(nodeId);
+    if (!decoded)
+        return null;
+    const { filePath, startLine, endLine } = decoded;
     try {
-        const decoded = Buffer.from(nodeId, 'base64url').toString('utf-8');
-        const parts = decoded.split(':');
-        const endLine = parseInt(parts.pop(), 10);
-        const startLine = parseInt(parts.pop(), 10);
-        const filePath = parts.join(':'); // rejoin in case path has colons (Windows)
         const content = fs.readFileSync(filePath, 'utf-8');
+        const error = secretsError(filePath, content);
+        if (error)
+            return { filePath, startLine, endLine, content: '', error };
         const lines = content.split('\n');
         const slice = lines.slice(startLine - 1, endLine).join('\n');
         return { filePath, startLine, endLine, content: slice };
@@ -1046,6 +1049,11 @@ export function applyPatches(patches, dryRun = true) {
         catch {
             continue;
         }
+        const error = secretsError(filePath, content);
+        if (error) {
+            results.push({ filePath, originalContent: '', patchedContent: '', diff: '', error });
+            continue;
+        }
         const lines = content.split('\n');
         const originalContent = content;
         // Validate no overlapping patches
@@ -1118,6 +1126,10 @@ function generateDiff(filePath, original, patched) {
     }
     return diffLines.join('\n');
 }
+function secretsError(filePath, content) {
+    const { hasSecrets, reasons } = scanForSecrets(filePath, content);
+    return hasSecrets ? `Excluded: secrets detected (${reasons.join('; ')})` : undefined;
+}
 export function analyzeFile(filePath) {
     try {
         const content = fs.readFileSync(filePath, 'utf8');
@@ -1125,15 +1137,15 @@ export function analyzeFile(filePath) {
         const originalLines = content.split('\n').length;
         const originalChars = content.length;
         // Never let credentials flow into model context through a skeleton.
-        const secrets = scanForSecrets(filePath, content);
-        if (secrets.hasSecrets) {
+        const error = secretsError(filePath, content);
+        if (error) {
             return {
                 filePath,
                 originalTokens: 0,
                 compactedTokens: 0,
                 reductionPercent: 0,
                 skeleton: '',
-                error: `Excluded: secrets detected (${secrets.reasons.join('; ')})`
+                error
             };
         }
         if (lang === 'unknown') {

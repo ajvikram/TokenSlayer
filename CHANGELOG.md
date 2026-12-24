@@ -5,6 +5,19 @@ All notable changes to TokenSlayer are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- **`expand_node` and `apply_patch` now refuse files that contain secrets**, in the
+  extension and in the MCP server. An agent that built a node ID itself could read a
+  file that the analyze tools exclude.
+
+### Fixed
+
+- **`expand_node` in the MCP server works with `NODE:` IDs.** It could read only
+  `EXPAND:` IDs and answered "Could not expand node" for the rest.
+
 ## [1.5.2] — 2026-12-24
 
 ### Fixed

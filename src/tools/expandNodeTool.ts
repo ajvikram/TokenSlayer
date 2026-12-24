@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { decodeNodeId } from '../utils/structuralPatch';
+import { decodeNodeId, secretsError } from '../utils/structuralPatch';
 import { Logger } from '../utils/logger';
 
 const logger = Logger.getInstance();
@@ -41,7 +41,14 @@ export class ExpandNodeTool implements vscode.LanguageModelTool<ExpandNodeInput>
     try {
       const uri = vscode.Uri.file(decoded.filePath);
       const bytes = await vscode.workspace.fs.readFile(uri);
-      const lines = Buffer.from(bytes).toString('utf8').split('\n');
+      const content = Buffer.from(bytes).toString('utf8');
+      const secrets = secretsError(decoded.filePath, content);
+      if (secrets) {
+        return new vscode.LanguageModelToolResult([
+          new vscode.LanguageModelTextPart(`${decoded.filePath} — ${secrets}`),
+        ]);
+      }
+      const lines = content.split('\n');
       const start = Math.max(1, decoded.startLine);
       const end = Math.min(lines.length, decoded.endLine);
       const slice = lines.slice(start - 1, end).join('\n');
