@@ -10,6 +10,7 @@ import { TokenSlayerCodeLensProvider } from './views/codeLensProvider';
 import { TokenSlayerFileDecorationProvider } from './views/fileDecorationProvider';
 import { TokenSlayerChatParticipant } from './chat/chatParticipant';
 import { LocalServer } from './server/localServer';
+import { refreshMcpServer } from './copilot/mcpServerInstall';
 import { wireUpCopilot } from './copilot/wireUp';
 import { wireUpTool, SUPPORTED_TOOLS } from './copilot/wireUpAll';
 import { SymbolExtractor } from './extraction/symbolExtractor';
@@ -270,6 +271,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     })
   );
 
+  refreshMcpServer(context).catch(err => logger.error('Could not refresh the MCP server copy', err));
+
   // Wire Up Copilot — writes .github/copilot-instructions.md + .vscode/mcp.json
   context.subscriptions.push(
     vscode.commands.registerCommand('tokenslayer.wireUpCopilot', async () => {
@@ -299,7 +302,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           vscode.window.showWarningMessage('TokenSlayer: open a workspace folder first.');
           return;
         }
-        await wireUpTool(picked.id, workspaceFolder.uri.fsPath);
+        await wireUpTool(picked.id, workspaceFolder.uri.fsPath, context);
       }
     })
   );

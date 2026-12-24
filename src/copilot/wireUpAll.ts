@@ -1,20 +1,23 @@
 import * as vscode from 'vscode';
+import * as os from 'os';
 import * as path from 'path';
+import { installMcpServer } from './mcpServerInstall';
 
 const MCP_SERVER_KEY = 'tokenslayer';
 
 export interface ToolDefinition {
   id: string;
   label: string;
+  /** Relative to the workspace, or to the home directory when it starts with `~/`. */
   configPath: string;
 }
 
 export const SUPPORTED_TOOLS: ToolDefinition[] = [
   { id: 'cursor',      label: 'Cursor',      configPath: '.cursor/mcp.json' },
-  { id: 'cline',       label: 'Cline',       configPath: '.cline/mcp_settings.json' },
-  { id: 'continue',    label: 'Continue',     configPath: '.continue/config.json' },
-  { id: 'windsurf',    label: 'Windsurf',     configPath: '.windsurf/mcp.json' },
-  { id: 'claude-code', label: 'Claude Code',  configPath: '.claude/settings.local.json' },
+  { id: 'cline',       label: 'Cline',       configPath: '~/.cline/data/settings/cline_mcp_settings.json' },
+  { id: 'continue',    label: 'Continue',     configPath: '.continue/mcpServers/tokenslayer.json' },
+  { id: 'windsurf',    label: 'Windsurf (Devin Desktop)', configPath: '.devin/mcp_config.json' },
+  { id: 'claude-code', label: 'Claude Code',  configPath: '.mcp.json' },
 ];
 
 interface McpServerEntry {
@@ -25,29 +28,36 @@ interface McpServerEntry {
 
 /**
  * Wire up a non-Copilot AI tool by writing/merging MCP server config
- * into the tool's project-level configuration file.
+ * into the file that the tool reads: project-level where the tool has one,
+ * otherwise the user-level file (Cline).
  *
  * Idempotent: merges with existing config and only writes when something changed.
  */
-export async function wireUpTool(tool: string, workspaceRoot: string): Promise<void> {
+export async function wireUpTool(
+  tool: string,
+  workspaceRoot: string,
+  context: vscode.ExtensionContext,
+): Promise<void> {
   const def = SUPPORTED_TOOLS.find(t => t.id === tool);
   if (!def) {
     vscode.window.showWarningMessage(`TokenSlayer: unknown tool "${tool}".`);
     return;
   }
 
-  const rootUri = vscode.Uri.file(workspaceRoot);
-  const configUri = vscode.Uri.joinPath(rootUri, def.configPath);
-  const serverPath = path.join(workspaceRoot, 'mcp-server', 'build', 'index.js');
+  const configUri = vscode.Uri.file(
+    def.configPath.startsWith('~/')
+      ? path.join(os.homedir(), def.configPath.slice(2))
+      : path.join(workspaceRoot, def.configPath)
+  );
 
   let wrote: boolean;
-  switch (def.id) {
-    case 'continue':
-      wrote = await writeContinueConfig(configUri, serverPath);
-      break;
-    default:
-      wrote = await writeMcpServersConfig(configUri, serverPath);
-      break;
+  try {
+    wrote = await writeMcpServersConfig(configUri, await installMcpServer(context));
+  } catch (error) {
+    vscode.window.showErrorMessage(
+      `TokenSlayer: could not update ${def.configPath}: ${error instanceof Error ? error.message : error}`
+    );
+    return;
   }
 
   if (!wrote) {
@@ -78,16 +88,16 @@ async function ensureParent(uri: vscode.Uri): Promise<void> {
 }
 
 async function readJsonFile(uri: vscode.Uri): Promise<Record<string, unknown>> {
+  let bytes: Uint8Array;
   try {
-    const bytes = await vscode.workspace.fs.readFile(uri);
-    const text = new TextDecoder().decode(bytes).trim();
-    if (text.length > 0) {
-      return JSON.parse(text) as Record<string, unknown>;
-    }
+    bytes = await vscode.workspace.fs.readFile(uri);
   } catch {
-    // File does not exist or is invalid JSON — start fresh.
+    // File does not exist yet.
+    return {};
   }
-  return {};
+  // Invalid JSON must throw: starting fresh would erase the user's other servers.
+  const text = new TextDecoder().decode(bytes).trim();
+  return text.length > 0 ? JSON.parse(text) as Record<string, unknown> : {};
 }
 
 async function writeJsonFile(uri: vscode.Uri, data: Record<string, unknown>): Promise<void> {
@@ -112,8 +122,6 @@ function serverEntryMatches(
   );
 }
 
-// ── Format: mcpServers object (Cursor, Cline, Windsurf, Claude Code) ──────
-
 async function writeMcpServersConfig(
   uri: vscode.Uri,
   serverPath: string,
@@ -130,44 +138,6 @@ async function writeMcpServersConfig(
 
   servers[MCP_SERVER_KEY] = desired;
   config.mcpServers = servers;
-  await writeJsonFile(uri, config);
-  return true;
-}
-
-// ── Format: mcpServers array (Continue) ──────────────────────────────────
-
-interface ContinueServerEntry extends McpServerEntry {
-  name: string;
-}
-
-async function writeContinueConfig(
-  uri: vscode.Uri,
-  serverPath: string,
-): Promise<boolean> {
-  await ensureParent(uri);
-  const config = await readJsonFile(uri);
-
-  if (!Array.isArray(config.mcpServers)) {
-    config.mcpServers = [];
-  }
-
-  const list = config.mcpServers as ContinueServerEntry[];
-  const desired = buildServerEntry(serverPath);
-  const existingIdx = list.findIndex(s => s.name === MCP_SERVER_KEY);
-
-  if (existingIdx >= 0 && serverEntryMatches(list[existingIdx], desired)) {
-    return false;
-  }
-
-  const entry: ContinueServerEntry = { name: MCP_SERVER_KEY, ...desired };
-
-  if (existingIdx >= 0) {
-    list[existingIdx] = entry;
-  } else {
-    list.push(entry);
-  }
-
-  config.mcpServers = list;
   await writeJsonFile(uri, config);
   return true;
 }

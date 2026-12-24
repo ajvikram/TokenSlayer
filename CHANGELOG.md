@@ -5,6 +5,36 @@ All notable changes to TokenSlayer are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Wire Up now points to a server that exists.** The published extension did not
+  contain the MCP server, so both Wire Up commands wrote a path to a missing file.
+  The VSIX now includes a bundled server (`dist/mcp-server.cjs`). Wire Up copies it
+  to the extension's global storage folder, and the extension keeps that copy up to
+  date, so the path survives extension updates. **Run Wire Up again** to replace an
+  entry written by 1.5.0 or earlier.
+- **Wire Up AI Tool writes the files that the tools read today:** `.mcp.json` for
+  Claude Code, `.continue/mcpServers/tokenslayer.json` for Continue,
+  `.devin/mcp_config.json` for Windsurf (now Devin Desktop), and the user-level
+  `~/.cline/data/settings/cline_mcp_settings.json` for Cline.
+- **Wire Up AI Tool no longer replaces a config file that has invalid JSON.** It
+  shows an error and leaves the file as it is.
+
+### Security
+
+- **The local REST API on port 4733 no longer answers web pages.** It sent
+  `Access-Control-Allow-Origin: *`, so any website open in a browser could read
+  skeletons of local files through `/analyze`. It now sends no CORS header and
+  rejects requests that come from a web page or that carry a foreign `Host` header.
+  Scripts and agents work as before. Web apps that called the API from a browser
+  must now call it from their own backend.
+- **The MCP dashboard on port 4734 rejects foreign `Host` headers** (DNS rebinding).
+- **Updated packages.** This closes all open Dependabot alerts, including one critical
+  and 16 high alerts in the packages of the MCP server. Packaging now uses `vsce` 4,
+  which needs Node 22 or newer.
+
 ## [1.5.0] — 2026-06-13
 
 ### Context Rot Score — now a real "getting dumber over time" meter

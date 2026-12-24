@@ -10,16 +10,26 @@ import { Logger } from '../utils/logger';
 const logger = Logger.getInstance();
 
 /**
+ * True for scripts, agents and a URL typed into the address bar; false for web pages.
+ * The Host check stops DNS rebinding, where a site points its own name at 127.0.0.1.
+ */
+function isLocalClient(req: http.IncomingMessage): boolean {
+  const fetchSite = req.headers['sec-fetch-site'];
+  return /^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host ?? '')
+    && req.headers.origin === undefined
+    && (fetchSite === undefined || fetchSite === 'none' || fetchSite === 'same-origin');
+}
+
+/**
  * A lightweight, dependency-free local HTTP server.
  * Exposes TokenSlayer's AST extraction to external agents and IDEs.
  */
 export class LocalServer {
   private server: http.Server | null = null;
-  private port = 4733; // Default port for TokenSlayer API
   private cacheManager: CacheManager;
   private tool: StructuralSummaryTool;
 
-  constructor(cacheManager: CacheManager) {
+  constructor(cacheManager: CacheManager, private port = 4733) {
     this.cacheManager = cacheManager;
     this.tool = new StructuralSummaryTool(cacheManager);
   }
@@ -31,14 +41,10 @@ export class LocalServer {
     if (this.server) return;
 
     this.server = http.createServer(async (req, res) => {
-      // Set CORS headers so other IDEs/web apps can query it
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
       res.setHeader('Content-Type', 'application/json');
 
-      if (req.method === 'OPTIONS') {
-        res.writeHead(204);
-        res.end();
+      if (!isLocalClient(req)) {
+        this.sendError(res, 403, 'Requests from web pages are not allowed');
         return;
       }
 

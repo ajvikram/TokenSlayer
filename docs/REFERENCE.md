@@ -37,12 +37,14 @@ TokenSlayer → returns compact skeleton with NODE markers → Copilot answers u
 |---|---|
 | **GitHub Copilot** | `.github/copilot-instructions.md` + `.vscode/mcp.json` |
 | **Cursor** | `.cursor/mcp.json` |
-| **Cline** | `.cline/mcp_settings.json` |
-| **Continue** | `.continue/config.json` |
-| **Windsurf** | `.windsurf/mcp.json` |
-| **Claude Code** | `.claude/settings.local.json` |
+| **Cline** | `~/.cline/data/settings/cline_mcp_settings.json` (user-level: Cline has no project file) |
+| **Continue** | `.continue/mcpServers/tokenslayer.json` |
+| **Windsurf (Devin Desktop)** | `.devin/mcp_config.json` |
+| **Claude Code** | `.mcp.json` |
 
-> **Known problem in 1.5.0:** the published extension does not include the MCP server, so the MCP entry that this command writes points to a missing file. Set the server up [by hand](../README.md#claude-code-cursor-and-other-mcp-clients) instead. The Copilot instructions file it writes works.
+The MCP server ships with the extension. Wire Up copies it to the extension's global storage folder, so the path in your config stays valid after updates. The server needs `node` on your `PATH`.
+
+> **Versions up to 1.5.0** do not include the MCP server and write some of these configs to other files. The MCP entry points to a missing file. With those versions, set the server up [by hand](../README.md#claude-code-cursor-and-other-mcp-clients). After you update, run Wire Up again.
 
 **Usage:**
 
@@ -403,6 +405,8 @@ If you prefer REST, running the VS Code Extension exposes a local HTTP API (port
 - `GET /analyze?path=/path/to/file` -> Returns JSON structural skeleton
 - `GET /stats` -> Returns JSON token savings data
 - `GET /session-health` -> Returns the Context Rot Score as JSON
+
+Versions newer than 1.5.0 answer local scripts and agents only. They reject requests from web pages.
 
 > This is distinct from the standalone MCP dashboard above (port `4734`), which runs without VS Code.
 

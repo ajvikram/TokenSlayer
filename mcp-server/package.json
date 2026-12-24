@@ -14,7 +14,7 @@
     "eval": "node eval/run.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.6.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "gpt-tokenizer": "^3.4.0"
   },
   "devDependencies": {

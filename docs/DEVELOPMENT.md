@@ -58,13 +58,14 @@ npm run compile
 # Watch mode (auto-recompile on changes)
 npm run watch
 
-# Bundle the extension with esbuild (single-file dist/extension.js, what ships in the VSIX)
+# Bundle the extension and the MCP server with esbuild (dist/, what ships in the VSIX)
+(cd mcp-server && npm install)
 npm run bundle
 
 # Run the unit tests
 npm test
 
-# Package as VSIX
+# Package as VSIX (needs Node 22 or newer)
 npx @vscode/vsce package --no-dependencies --allow-missing-repository
 ```
 

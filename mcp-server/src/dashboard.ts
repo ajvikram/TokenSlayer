@@ -5,6 +5,12 @@ const DEFAULT_PORT = 4734;
 
 export function startDashboard(port: number = DEFAULT_PORT): http.Server {
   const server = http.createServer((req, res) => {
+    // DNS rebinding: a website can point its own name at 127.0.0.1 and read the stats.
+    if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host ?? '')) {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
     if (req.url === '/api/stats') {
       const agg = aggregate(readStats());
       res.writeHead(200, { 'Content-Type': 'application/json' });
