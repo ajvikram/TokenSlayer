@@ -85,7 +85,7 @@ It helps most with large files and "how does this work?" questions. For small fi
 
 - It cannot change inline completions or `@workspace` answers. Copilot does not let extensions into those.
 - The command line uses a simpler parser than the MCP server. It can miss TypeScript methods that have no return type.
-- In version 1.5.0, **Wire Up AI Tool** writes an MCP entry that points to a missing file. Use the MCP steps above instead.
+- **Wire Up AI Tool** needs a version newer than 1.5.0. Version 1.5.0 and earlier write an MCP entry that points to a missing file. With those versions, use the MCP steps above. After you update, run Wire Up again.
 
 ## Privacy & Telemetry
 
