@@ -382,7 +382,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         }
       }
 
-      const results = applyPatches(patches, true);
+      const preview = applyPatches(patches, true);
+      for (const r of preview.filter(r => r.error)) {
+        vscode.window.showWarningMessage(`TokenSlayer: ${r.filePath} — ${r.error}`);
+      }
+      const results = preview.filter(r => !r.error);
       if (results.length === 0) {
         vscode.window.showWarningMessage('TokenSlayer: No patches could be applied');
         return;

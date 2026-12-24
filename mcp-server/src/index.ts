@@ -380,6 +380,9 @@ class TokenSlayerServer {
         if (!result) {
           return { content: [{ type: "text", text: "❌ Could not expand node — file may have been modified since analysis." }] };
         }
+        if (result.error) {
+          return { content: [{ type: "text", text: `❌ ${path.basename(result.filePath)} — ${result.error}` }] };
+        }
         return {
           content: [{ type: "text", text: `// ${path.basename(result.filePath)} lines ${result.startLine}–${result.endLine}\n\n${result.content}` }]
         };
@@ -443,6 +446,7 @@ class TokenSlayerServer {
         }
 
         const output = results.map(r => {
+          if (r.error) return `❌ ${path.basename(r.filePath)} — ${r.error}`;
           const header = dryRun ? `// DRY RUN — ${path.basename(r.filePath)} (no files modified)` : `// APPLIED — ${path.basename(r.filePath)}`;
           return `${header}\n\n${r.diff}`;
         }).join('\n\n---\n\n');

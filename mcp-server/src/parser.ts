@@ -753,16 +753,16 @@ export function tagPrunedNodes(skeleton: string, filePath: string, originalConte
 
 /**
  * Expand a node ID back to the full source code.
+ * Sets `error` and leaves `content` empty when the file contains secrets.
  */
-export function expandNode(nodeId: string): { filePath: string; startLine: number; endLine: number; content: string } | null {
+export function expandNode(nodeId: string): { filePath: string; startLine: number; endLine: number; content: string; error?: string } | null {
+  const decoded = decodeNodeId(nodeId);
+  if (!decoded) return null;
+  const { filePath, startLine, endLine } = decoded;
   try {
-    const decoded = Buffer.from(nodeId, 'base64url').toString('utf-8');
-    const parts = decoded.split(':');
-    const endLine = parseInt(parts.pop()!, 10);
-    const startLine = parseInt(parts.pop()!, 10);
-    const filePath = parts.join(':'); // rejoin in case path has colons (Windows)
-
     const content = fs.readFileSync(filePath, 'utf-8');
+    const error = secretsError(filePath, content);
+    if (error) return { filePath, startLine, endLine, content: '', error };
     const lines = content.split('\n');
     const slice = lines.slice(startLine - 1, endLine).join('\n');
     return { filePath, startLine, endLine, content: slice };
@@ -1058,6 +1058,8 @@ export interface PatchResult {
   originalContent: string;
   patchedContent: string;
   diff: string;
+  /** Set when the file was refused; the content and diff are then empty. */
+  error?: string;
 }
 
 /**
@@ -1104,6 +1106,11 @@ export function applyPatches(patches: Patch[], dryRun: boolean = true): PatchRes
     try {
       content = fs.readFileSync(filePath, 'utf-8');
     } catch {
+      continue;
+    }
+    const error = secretsError(filePath, content);
+    if (error) {
+      results.push({ filePath, originalContent: '', patchedContent: '', diff: '', error });
       continue;
     }
     const lines = content.split('\n');
@@ -1187,6 +1194,11 @@ function generateDiff(filePath: string, original: string, patched: string): stri
   return diffLines.join('\n');
 }
 
+function secretsError(filePath: string, content: string): string | undefined {
+  const { hasSecrets, reasons } = scanForSecrets(filePath, content);
+  return hasSecrets ? `Excluded: secrets detected (${reasons.join('; ')})` : undefined;
+}
+
 export function analyzeFile(filePath: string): ParseResult {
   try {
     const content = fs.readFileSync(filePath, 'utf8');
@@ -1195,15 +1207,15 @@ export function analyzeFile(filePath: string): ParseResult {
     const originalChars = content.length;
 
     // Never let credentials flow into model context through a skeleton.
-    const secrets = scanForSecrets(filePath, content);
-    if (secrets.hasSecrets) {
+    const error = secretsError(filePath, content);
+    if (error) {
       return {
         filePath,
         originalTokens: 0,
         compactedTokens: 0,
         reductionPercent: 0,
         skeleton: '',
-        error: `Excluded: secrets detected (${secrets.reasons.join('; ')})`
+        error
       };
     }
 
